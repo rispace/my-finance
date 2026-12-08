@@ -141,6 +141,7 @@ export function overviewView({ el, query, rerender }) {
                 ${flow.savingsRate !== null ? `<div class="bar thick" style="margin:12px 0 4px"><span class="${flow.saved < 0 ? "high" : ""}" style="width:${cssPct(flow.monthTotal ? (flow.spent / flow.monthTotal) * 100 : 100)}%"></span></div>
                 <p class="muted small" style="margin:0">${flow.saved >= 0 ? `You kept ${pct(flow.savingsRate, 0)} of what you earned.` : `Spending is ${pct(-flow.savingsRate, 0)} above earnings.`}</p>`
                 : `<p class="muted small" style="margin:10px 0 0"><a href="#/earning/new">Add your earnings</a> to see how much you saved.</p>`}
+                ${cardFlowHtml(flow)}
                 ` : `<div class="empty"><strong>Nothing yet for ${esc(fmtMonthLong(month))}</strong><a href="#/earning/new">Add earnings</a> or <a href="#/add">spending</a>.</div>`}
             </section>
 
@@ -364,4 +365,24 @@ function openCategory(row, month) {
             navigate(`/tx/${encodeURIComponent(b.dataset.openTx)}?back=${encodeURIComponent(`/?m=${month}`)}`);
         }));
     });
+}
+
+// Card side of the cash flow card: what "Spent" includes beyond the
+// transactions list, card payments (transfers, not spending) and cash left.
+function cardFlowHtml(flow) {
+    const c = flow.cards;
+    if (!c.payments && !c.extraSpent && !c.paidDown) return "";
+    const row = (name, value, note = "", cls = "") => `
+        <div class="flow-row"><span>${name}${note ? ` <span class="faint">${note}</span>` : ""}</span><strong class="${cls}">${value}</strong></div>`;
+    return `
+    <div class="flow-detail">
+        ${c.unlogged ? row("Card charges", money(c.unlogged, 0), "not in Spending") : ""}
+        ${c.interest ? row("Card interest &amp; fees", money(c.interest, 0), "", "bad") : ""}
+        ${c.refunds ? row("Card refunds", `−${money(c.refunds, 0)}`) : ""}
+        ${c.paidDown >= 0
+            ? row("Paid toward card balances", money(c.paidDown, 0), `of ${money(c.payments, 0)} paid`)
+            : row("Added to card balances", money(-c.paidDown, 0), c.payments ? `after ${money(c.payments, 0)} paid` : "", "bad")}
+        ${row("Cash left", money(flow.cashLeft, 0), "", flow.cashLeft < 0 ? "bad" : "good")}
+    </div>
+    <p class="faint small" style="margin:6px 0 0">Spent counts card purchases when you make them. Card payments move money to the card, so they aren’t counted again.</p>`;
 }
