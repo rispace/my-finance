@@ -367,22 +367,21 @@ function openCategory(row, month) {
     });
 }
 
-// Card side of the cash flow card: what "Spent" includes beyond the
-// transactions list, card payments (transfers, not spending) and cash left.
+// Card side of the cash flow card, in plain sentences: what "Spent" includes
+// beyond the transactions list, card debt paid off, and what that left in the bank.
 function cardFlowHtml(flow) {
     const c = flow.cards;
     if (!c.payments && !c.extraSpent && !c.paidDown) return "";
-    const row = (name, value, note = "", cls = "") => `
-        <div class="flow-row"><span>${name}${note ? ` <span class="faint">${note}</span>` : ""}</span><strong class="${cls}">${value}</strong></div>`;
-    return `
-    <div class="flow-detail">
-        ${c.unlogged ? row("Card charges", money(c.unlogged, 0), "not in Spending") : ""}
-        ${c.interest ? row("Card interest &amp; fees", money(c.interest, 0), "", "bad") : ""}
-        ${c.refunds ? row("Card refunds", `−${money(c.refunds, 0)}`) : ""}
-        ${c.paidDown >= 0
-            ? row("Paid toward card balances", money(c.paidDown, 0), `of ${money(c.payments, 0)} paid`)
-            : row("Added to card balances", money(-c.paidDown, 0), c.payments ? `after ${money(c.payments, 0)} paid` : "", "bad")}
-        ${row("Cash left", money(flow.cashLeft, 0), "", flow.cashLeft < 0 ? "bad" : "good")}
-    </div>
-    <p class="faint small" style="margin:6px 0 0">Spent counts card purchases when you make them. Card payments move money to the card, so they aren’t counted again.</p>`;
+    const b = (cents) => `<strong>${money(cents, 0)}</strong>`;
+    const parts = [];
+    if (c.interest) parts.push(`${b(c.interest)} of card interest`);
+    if (c.unlogged) parts.push(`${b(c.unlogged)} of card purchases you didn’t add as spending`);
+    const lines = [];
+    if (parts.length) lines.push(`Spent includes ${parts.join(" and ")}.`);
+    if (c.paidDown > 0) lines.push(`You also paid ${b(c.paidDown)} off older card balances.`);
+    else if (c.paidDown < 0) lines.push(`Your card balances grew by ${b(-c.paidDown)}, because you charged more than you paid off.`);
+    lines.push(flow.cashLeft >= 0
+        ? `So about <strong class="good">${money(flow.cashLeft, 0)}</strong> stayed in your bank.`
+        : `So your bank balance went down by about <strong class="bad">${money(-flow.cashLeft, 0)}</strong>.`);
+    return `<div class="flow-detail">${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
 }
