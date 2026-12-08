@@ -728,6 +728,10 @@ button.link:hover { background: none; text-decoration: underline; }
 .cashflow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cashflow span { display: block; color: var(--muted); font-size: 12px; }
 .cashflow strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.flow-detail { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.flow-detail p { margin: 0 0 6px; font-size: 14px; line-height: 1.45; }
+.flow-detail p:last-child { margin-bottom: 0; }
+.flow-detail strong { font-variant-numeric: tabular-nums; }
 .site-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
 
 /* public pages: about / privacy / terms */

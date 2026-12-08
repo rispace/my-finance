@@ -1,0 +1,10 @@
+#!/bin/sh
+# Protocol gate for every commit. Enabled by: git config core.hooksPath .githooks
+for c in python3 python; do
+    if "$c" -c "import sys; sys.exit(sys.version_info < (3, 8))" 2>/dev/null; then PY=$c; break; fi
+done
+[ -n "$PY" ] || { echo "pre-commit: no Python 3.8+; protocol check skipped" >&2; exit 0; }
+"$PY" scripts/check_hygiene.py --quick >&2 || {
+    echo "Commit blocked: fix the FAIL lines above (rules: AGENTS.md)." >&2
+    exit 1
+}

@@ -677,20 +677,72 @@ export function filterEarnings(earnings, f) {
 }
 
 /** Monthly earnings picture: totals, 12-month earned-vs-spent trend, by type. */
+// ------------------------------------------------------- card cash flow
+//
+// Spending counts when you buy, whichever account paid. A card payment is a
+// transfer from the bank to the card, never spending. Card charges that were
+// also logged as a transaction count once; charges only on the card, and
+// interest/fees, count as spending too. What you paid beyond the month's new
+// card charges went to paying down card balances.
+
+export const cardActionOf = (a) => {
+    const text = fold(a.description);
+    const hit = CARD_ACTIONS.find(([, name]) => text.startsWith(fold(name)));
+    return hit ? hit[0] : null;
+};
+
+const MATCH_DAYS = 5;
+
+/** Card charges that have a matching transaction (same amount, credit account, within 5 days). */
+function loggedCharges(data, charges) {
+    const credit = new Set((data.accounts || []).filter((a) => a.kind === "credit").map((a) => a.id));
+    const used = new Set();
+    const logged = new Set();
+    for (const c of charges) {
+        const match = data.transactions.find((t) => !used.has(t.id)
+            && t.amountCents === c.changeCents
+            && (!t.accountId || credit.has(t.accountId))
+            && Math.abs(daysBetween(t.date, c.date)) <= MATCH_DAYS);
+        if (match) { used.add(match.id); logged.add(c.id); }
+    }
+    return logged;
+}
+
+/** Credit-card side of one month's cash flow (all amounts in cents, positive). */
+export function cardFlow(data, month) {
+    const activity = (data.cardActivity || []).filter((a) => monthOf(a.date) === month);
+    const of = (kind) => activity.filter((a) => cardActionOf(a) === kind);
+    const charges = of("charge");
+    const logged = loggedCharges(data, charges);
+    const unlogged = sum(charges.filter((c) => !logged.has(c.id)), (c) => c.changeCents);
+    const interest = sum(of("interest"), (a) => a.changeCents);
+    const refunds = -sum(of("refund"), (a) => a.changeCents);
+    const payments = -sum(of("payment"), (a) => a.changeCents);
+    const newCharges = sum(charges, (c) => c.changeCents) + interest - refunds;
+    return {
+        unlogged, interest, refunds, payments,
+        extraSpent: unlogged + interest - refunds, // spending not in the transactions list
+        paidDown: payments - newCharges, // < 0: card balances grew
+    };
+}
+
 export function earningsSummary(data, month, todayDay) {
     const sumIn = (list, m) => sum(list.filter((x) => monthOf(x.date) === m), (x) => x.amountCents);
+    const spentIn = (m) => sumIn(data.transactions, m) + cardFlow(data, m).extraSpent;
     const inMonth = data.earnings.filter((e) => monthOf(e.date) === month);
     const monthTotal = sum(inMonth, (e) => e.amountCents);
     const previousMonth = shiftMonth(month, -1);
     const previousTotal = sumIn(data.earnings, previousMonth);
-    const spent = sumIn(data.transactions, month);
+    const cards = cardFlow(data, month);
+    const logged = sumIn(data.transactions, month);
+    const spent = logged + cards.extraSpent;
     const year = month.slice(0, 4);
     const yearToDate = sum(data.earnings.filter((e) => e.date.slice(0, 4) === year && monthOf(e.date) <= month), (e) => e.amountCents);
 
     const trend = [];
     for (let i = 11; i >= 0; i--) {
         const m = shiftMonth(month, -i);
-        trend.push({ month: m, earned: sumIn(data.earnings, m), spent: sumIn(data.transactions, m), selected: m === month });
+        trend.push({ month: m, earned: sumIn(data.earnings, m), spent: spentIn(m), selected: m === month });
     }
     const trendMax = Math.max(0, ...trend.map((t) => Math.max(t.earned, t.spent)));
     for (const t of trend) {
@@ -710,7 +762,8 @@ export function earningsSummary(data, month, todayDay) {
     return {
         month, previousMonth, monthTotal, monthCount: inMonth.length, previousTotal,
         changePct: previousTotal ? ((monthTotal - previousTotal) / previousTotal) * 100 : null,
-        spent, saved, savingsRate: monthTotal ? (saved / monthTotal) * 100 : null,
+        spent, logged, cards, saved, savingsRate: monthTotal ? (saved / monthTotal) * 100 : null,
+        cashLeft: saved - cards.paidDown,
         yearToDate, averageMonth, trend, byType,
         isCurrentMonth: month === monthOf(todayDay),
         monthEnd: `${month}-${String(daysInMonth(month)).padStart(2, "0")}`,

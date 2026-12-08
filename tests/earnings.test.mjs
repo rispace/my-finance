@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { earningsSummary, filterEarnings, EARNING_TYPES } from "../js/calc.js";
+import { earningsSummary, filterEarnings, cardFlow, EARNING_TYPES } from "../js/calc.js";
 import { earningsCsv, buildEarningsCsvImport } from "../js/csv.js";
 import { COLLECTIONS } from "../js/db.js";
 
@@ -35,4 +35,41 @@ assert.equal(imp.changes.accounts.length, 1);
 assert.deepEqual(imp.changes.earnings.map((x) => x.type), ["salary", "salary", "investment", "salary", "salary"]);
 assert.equal(buildEarningsCsvImport(csv, { ...empty, earnings: data.earnings }, { newId: () => "z", types: EARNING_TYPES }).created, 0);
 assert.match(buildEarningsCsvImport("Date,Amount (USD)\n", empty, { newId: () => "z", types: EARNING_TYPES }).errors[0], /Missing column/);
+// Card cash flow: purchases count once when made, payments are transfers.
+{
+    const act = (id, date, description, changeCents) => ({ id, cardId: "k", date, description, changeCents });
+    const cardData = {
+        ...empty,
+        accounts: [{ id: "amex", name: "Amex", kind: "credit" }, { id: "bank", name: "Bank", kind: "debit" }],
+        earnings: [e("p", "2026-11-30", 400000)],
+        transactions: [
+            { ...t("ins", "2026-11-22", 8421), accountId: "amex" },  // logged and on the card
+            { ...t("rent", "2026-11-01", 100000), accountId: "bank" },
+            { ...t("same", "2026-11-23", 11609), accountId: "bank" }, // debit: never matches a card charge
+        ],
+        cardActivity: [
+            act("c1", "2026-11-22", "New charge / purchase", 8421),
+            act("c2", "2026-11-10", "New charge / purchase — Trip", 11609), // only on the card
+            act("i1", "2026-11-19", "Interest / fee", 15867),
+            act("r1", "2026-11-20", "Refund — Cash Back", -1000),
+            act("p1", "2026-11-29", "Payment", -69900),
+            act("p0", "2026-10-29", "Payment", -5000),             // other month
+            act("x1", "2026-11-05", "Balance correction — increase", 999), // ignored
+        ],
+    };
+    const c = cardFlow(cardData, "2026-11");
+    assert.equal(c.unlogged, 11609);
+    assert.equal(c.interest, 15867);
+    assert.equal(c.refunds, 1000);
+    assert.equal(c.payments, 69900);
+    assert.equal(c.extraSpent, 11609 + 15867 - 1000);
+    assert.equal(c.paidDown, 69900 - (8421 + 11609 + 15867 - 1000));
+    const s2 = earningsSummary(cardData, "2026-11", "2026-12-07");
+    assert.equal(s2.logged, 8421 + 100000 + 11609);
+    assert.equal(s2.spent, s2.logged + c.extraSpent);
+    assert.equal(s2.saved, 400000 - s2.spent);
+    assert.equal(s2.cashLeft, s2.saved - c.paidDown);
+    assert.equal(s2.trend.at(-1).spent, s2.spent);
+    assert.equal(cardFlow(cardData, "2026-10").paidDown, 5000);
+}
 console.log("earnings unit tests passed");

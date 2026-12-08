@@ -141,6 +141,7 @@ export function overviewView({ el, query, rerender }) {
                 ${flow.savingsRate !== null ? `<div class="bar thick" style="margin:12px 0 4px"><span class="${flow.saved < 0 ? "high" : ""}" style="width:${cssPct(flow.monthTotal ? (flow.spent / flow.monthTotal) * 100 : 100)}%"></span></div>
                 <p class="muted small" style="margin:0">${flow.saved >= 0 ? `You kept ${pct(flow.savingsRate, 0)} of what you earned.` : `Spending is ${pct(-flow.savingsRate, 0)} above earnings.`}</p>`
                 : `<p class="muted small" style="margin:10px 0 0"><a href="#/earning/new">Add your earnings</a> to see how much you saved.</p>`}
+                ${cardFlowHtml(flow)}
                 ` : `<div class="empty"><strong>Nothing yet for ${esc(fmtMonthLong(month))}</strong><a href="#/earning/new">Add earnings</a> or <a href="#/add">spending</a>.</div>`}
             </section>
 
@@ -364,4 +365,23 @@ function openCategory(row, month) {
             navigate(`/tx/${encodeURIComponent(b.dataset.openTx)}?back=${encodeURIComponent(`/?m=${month}`)}`);
         }));
     });
+}
+
+// Card side of the cash flow card, in plain sentences: what "Spent" includes
+// beyond the transactions list, card debt paid off, and what that left in the bank.
+function cardFlowHtml(flow) {
+    const c = flow.cards;
+    if (!c.payments && !c.extraSpent && !c.paidDown) return "";
+    const b = (cents) => `<strong>${money(cents, 0)}</strong>`;
+    const parts = [];
+    if (c.interest) parts.push(`${b(c.interest)} of card interest`);
+    if (c.unlogged) parts.push(`${b(c.unlogged)} of card purchases you didn’t add as spending`);
+    const lines = [];
+    if (parts.length) lines.push(`Spent includes ${parts.join(" and ")}.`);
+    if (c.paidDown > 0) lines.push(`You also paid ${b(c.paidDown)} off older card balances.`);
+    else if (c.paidDown < 0) lines.push(`Your card balances grew by ${b(-c.paidDown)}, because you charged more than you paid off.`);
+    lines.push(flow.cashLeft >= 0
+        ? `So about <strong class="good">${money(flow.cashLeft, 0)}</strong> stayed in your bank.`
+        : `So your bank balance went down by about <strong class="bad">${money(-flow.cashLeft, 0)}</strong>.`);
+    return `<div class="flow-detail">${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
 }

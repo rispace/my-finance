@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git clean *)",
+      "Bash(git reset --hard *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --tags*)",
+      "Bash(git worktree add *)",
+      "Bash(git worktree remove *)",
+      "Bash(rm -rf artifacts*)",
+      "Bash(rm -rf ./artifacts*)",
+      "Bash(rm -rf */artifacts*)",
+      "Bash(rm -rf ~/artifacts*)"
+    ]
+  }
+}
