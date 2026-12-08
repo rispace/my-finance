@@ -1,6 +1,12 @@
+# Backups and other personal data live outside Git, linked as ./artifacts
+/artifacts
 .DS_Store
-# Never commit personal backups
+
+# Never commit personal backups (this repo is public)
 *backup*.json
 finance-*.json
 !tests/fixture-backup.json
-_backups/*
+_backups/
+
+# Local settings
+.claude/settings.local.json

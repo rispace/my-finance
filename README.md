@@ -133,6 +133,8 @@ python3 -m http.server 8080          # then open http://localhost:8080
 node tests/merge.test.mjs && node tests/calc.test.mjs && node tests/earnings.test.mjs
 ```
 
+Working with AI coding agents? Rules are in [AGENTS.md](AGENTS.md); local setup, Git flow and backups in [docs/workflow.md](docs/workflow.md).
+
 <details>
 <summary><b>Project structure</b></summary>
 
