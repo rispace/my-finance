@@ -1,6 +1,6 @@
 // Shared UI pieces: sheets (dialogs), toasts, confirm, donut chart, form pages.
 
-import { esc, money, pct, centsToInput, toCents, isDay } from "./util.js";
+import { esc, money, pct, centsToInput, toCents, isDay, shiftMonth, fmtMonthLong, fmtMonthName } from "./util.js";
 
 // ------------------------------------------------------------- toast
 
@@ -134,6 +134,17 @@ function fieldInput(f) {
         default:
             return `<input ${common} autocomplete="off" placeholder="${esc(f.placeholder || "")}" value="${esc(value)}" ${f.maxlength ? `maxlength="${f.maxlength}"` : ""}>`;
     }
+}
+
+/** ‹ Month Year › on a card. key: which card's month the buttons change (Overview reads data-card-month). */
+export function cardMonthNavHtml(key, month, pageMonth, what) {
+    const step = (name, delta, text) => `<button type="button" class="icon-button" data-card-month="${key}" data-step="${name}" data-month="${shiftMonth(month, delta)}" aria-label="${text} month's ${esc(what)}"><svg width="18" height="18"><use href="#i-${delta < 0 ? "left" : "right"}"/></svg></button>`;
+    return `<div class="budget-card-nav">
+            ${step("prev", -1, "Previous")}
+            <span>${esc(fmtMonthLong(month))}</span>
+            ${step("next", 1, "Next")}
+            ${month !== pageMonth ? `<button type="button" class="link small" data-card-month="${key}" data-step="back" data-month="${pageMonth}">Back to ${esc(fmtMonthName(pageMonth))}</button>` : ""}
+        </div>`;
 }
 
 export function fieldHtml(f) {

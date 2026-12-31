@@ -6,7 +6,7 @@
 import { pickNewer } from "./merge.js";
 
 const DB_NAME = "finance-drive";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 // Order doesn't matter. New collections can be added any time: bump
 // DB_VERSION and the upgrade below creates the missing stores.
 export const COLLECTIONS = [
@@ -19,6 +19,7 @@ export const COLLECTIONS = [
     "stocks", "quotes",
     "prefs",                                                     // small settings, e.g. investment cash, Finnhub key
     "portfolioHistory",                                          // v4: one portfolio value per day, for the chart
+    "notebook",                                                  // v5: one free-text note per month
 ];
 
 let dbPromise = null;

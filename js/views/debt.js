@@ -4,12 +4,12 @@
 import * as store from "../store.js";
 import {
     debtData, cardBalance, filterCardActivity, monthlyCardSummary, CARD_ACTIONS, LOAN_KINDS, label,
-    loanRow, allocateLoanPayment, lastLoanPayment, toMilli, milliToText, uniqueName, byDateDesc, isCardPayment, paymentBudgetMonth } from "../calc.js";
+    loanRow, allocateLoanPayment, lastLoanPayment, toMilli, milliToText, uniqueName, byDateDesc, isCardPayment, BANK_ACCOUNT_KINDS, paymentBudgetMonth } from "../calc.js";
 import {
     esc, money, signedMoney, pct, cssPct, today, fmtDay, fmtDayNoYear, fmtDayFull, fmtDateTime, fmtMonthYear, monthOf, shiftMonth,
     centsToInput, byName, newId, plural,
 } from "../util.js";
-import { formPageHtml, readForm, showErrors, parse, openSheet, closeSheet, toast, confirmAction } from "../ui.js";
+import { fieldHtml, formPageHtml, readForm, showErrors, parse, openSheet, closeSheet, toast, confirmAction } from "../ui.js";
 import { navigate } from "../app.js";
 import { cardActivityCsv, saveFile } from "../csv.js";
 
@@ -115,7 +115,7 @@ export function cardsView({ el, rerender }) {
                     <button type="button" class="row" data-entry="${esc(e.id)}" aria-haspopup="dialog">
                         <span class="row-main">
                             <span class="row-title" style="display:block">${esc(cardName(e.cardId))}</span>
-                            <span class="row-sub" style="display:block">${esc(fmtDayNoYear(e.date))} · ${esc(e.description)}${e.budgetMonth ? ` · counts in ${esc(fmtMonthYear(e.budgetMonth))} budget` : ""}</span>
+                            <span class="row-sub" style="display:block">${esc(fmtDayNoYear(e.date))} · ${esc(e.description)}${accountName(e.accountId) ? ` · from ${esc(accountName(e.accountId))}` : ""}${e.budgetMonth ? ` · counts in ${esc(fmtMonthYear(e.budgetMonth))} budget` : ""}</span>
                         </span>
                         <span class="row-end row-amount ${e.changeCents < 0 ? "good" : ""}">${signedMoney(e.changeCents)}</span>
                     </button>
@@ -194,6 +194,7 @@ function openEntry(id, rerender) {
         <dl class="detail-list">
             <dt>Change</dt><dd><strong>${signedMoney(e.changeCents)}</strong> — ${e.changeCents > 0 ? "increased" : "reduced"} the balance</dd>
             <dt>Description</dt><dd>${esc(e.description)}</dd>
+            ${isCardPayment(e) ? `<dt>Paid with</dt><dd>${esc(accountName(e.accountId) || "—")}</dd>` : ""}
             <dt>Date</dt><dd>${esc(fmtDayFull(e.date))}</dd>
             <dt>Added</dt><dd>${esc(fmtDateTime(e.createdAt))}</dd>
         </dl>
@@ -290,7 +291,26 @@ export function cardEditView({ el, params }) {
     });
 }
 
-/** Record a charge, payment, refund or correction (CardActivityForm). */
+/**
+ * The account a card or loan payment came from. New payments start with the
+ * account used last time. A card can't be paid with a card, a loan can.
+ */
+function paidWithField(collection, current = null) {
+    const forCard = collection === "cardActivity";
+    const last = store.all(collection).filter((p) => p.accountId).sort(byDateDesc)[0]?.accountId;
+    const accounts = store.all("accounts").sort(byName)
+        .filter((a) => a.id === current?.accountId || (!a.archived && (!forCard || BANK_ACCOUNT_KINDS.includes(a.kind))));
+    return {
+        name: "account", label: "Paid with", type: "select", emptyLabel: "Not specified",
+        value: (current ? current.accountId : last) || "",
+        options: accounts.map((a) => [a.id, a.name]),
+        help: accounts.length
+            ? "The account the money came from. If it’s linked to a cash asset, that balance goes down. It never counts as spending."
+            : `Add your bank account in <a href="#/settings">Settings → Payment methods &amp; accounts</a> to pick it here.`,
+    };
+}
+const accountName = (id) => store.get("accounts", id)?.name || "";
+
 /**
  * Which month's budget a card payment counts toward. In the last week of a
  * month, when next month already has a budget, payments default to next month
@@ -310,6 +330,7 @@ function budgetMonthField(day, current = null) {
     };
 }
 
+/** Record a charge, payment, refund or correction (CardActivityForm). */
 export function cardRecordView({ el, params }) {
     const cards = store.all("cards").sort(byName);
     if (!cards.length) {
@@ -326,6 +347,7 @@ export function cardRecordView({ el, params }) {
         { name: "action", label: "Action", type: "select", options: CARD_ACTIONS, value: "charge" },
         { name: "amount", label: "Amount (USD)", type: "money" },
         { name: "notes", label: "Notes", maxlength: 120, placeholder: "Optional" },
+        paidWithField("cardActivity"),
         budgetMonthField(day),
     ];
     el.innerHTML = formPageHtml({
@@ -334,10 +356,13 @@ export function cardRecordView({ el, params }) {
         fields, cancelHref: "#/cards",
     });
     const form = el.querySelector("[data-form]");
-    // "Counts toward budget" only matters for payments.
-    const syncBudgetField = () => { form.querySelector("[data-field=budgetMonth]").hidden = form.querySelector("[name=action]").value !== "payment"; };
-    form.querySelector("[name=action]").addEventListener("change", syncBudgetField);
-    syncBudgetField();
+    // "Paid with" and "Counts toward budget" only matter for payments.
+    const syncPaymentFields = () => {
+        const hidden = form.querySelector("[name=action]").value !== "payment";
+        for (const name of ["account", "budgetMonth"]) form.querySelector(`[data-field=${name}]`).hidden = hidden;
+    };
+    form.querySelector("[name=action]").addEventListener("change", syncPaymentFields);
+    syncPaymentFields();
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const v = readForm(form);
@@ -356,6 +381,7 @@ export function cardRecordView({ el, params }) {
             id: newId(), cardId: card.id, date: date.value,
             description: label(CARD_ACTIONS, v.action) + (notes ? ` — ${notes}` : ""),
             changeCents: negative ? -amount.value : amount.value,
+            ...(v.action === "payment" && v.account ? { accountId: v.account } : {}),
             ...(v.action === "payment" && v.budgetMonth && v.budgetMonth !== monthOf(date.value) ? { budgetMonth: v.budgetMonth } : {}),
             createdAt: new Date().toISOString(),
         });
@@ -374,7 +400,7 @@ export function cardActivityEditView({ el, params }) {
         { name: "date", label: "Date", type: "date", value: entry.date },
         { name: "description", label: "Description", value: entry.description, maxlength: 200 },
         { name: "change", label: "Balance change (USD)", type: "money", value: entry.changeCents, help: "Positive amounts increase the balance. Negative amounts reduce it. For example: 50 for a purchase or -50 for a payment." },
-        ...(isCardPayment(entry) ? [budgetMonthField(entry.date, paymentBudgetMonth(entry))] : []),
+        ...(isCardPayment(entry) ? [paidWithField("cardActivity", entry), budgetMonthField(entry.date, paymentBudgetMonth(entry))] : []),
     ];
     el.innerHTML = formPageHtml({ title: `Edit activity — ${card?.name || "card"}`, description: "Correct the date, description, or balance change.", fields, cancelHref: "#/cards", deleteLabel: "Delete" });
     const form = el.querySelector("[data-form]");
@@ -397,9 +423,10 @@ export function cardActivityEditView({ el, params }) {
         if (change.error) errors.change = change.error;
         else if (change.value === 0) errors.change = "Enter an amount other than zero.";
         if (showErrors(form, errors)) return;
-        const { budgetMonth: _old, ...rest } = entry;
+        const { budgetMonth: _oldMonth, accountId: _oldAccount, ...rest } = entry;
+        const account = v.account ? { accountId: v.account } : {};
         const budgetMonth = v.budgetMonth && v.budgetMonth !== monthOf(date.value) ? { budgetMonth: v.budgetMonth } : {};
-        await store.save("cardActivity", { ...rest, ...budgetMonth, date: date.value, description: description.value, changeCents: change.value });
+        await store.save("cardActivity", { ...rest, ...account, ...budgetMonth, date: date.value, description: description.value, changeCents: change.value });
         toast("Card activity updated. The balance was recalculated.");
         navigate("/cards");
     });
@@ -497,7 +524,7 @@ export function loanDetailView({ el, params, rerender }) {
                 <li class="row">
                     <div class="row-main">
                         <div class="row-title">${esc(fmtDay(p.date))}</div>
-                        <div class="row-sub">Principal ${money(p.principalCents)} · Interest ${money(p.interestCents)}${p.feesCents ? ` · Fees ${money(p.feesCents)}` : ""}</div>
+                        <div class="row-sub">Principal ${money(p.principalCents)} · Interest ${money(p.interestCents)}${p.feesCents ? ` · Fees ${money(p.feesCents)}` : ""}${accountName(p.accountId) ? ` · from ${esc(accountName(p.accountId))}` : ""}</div>
                     </div>
                     <div class="row-end row-amount">${money(p.totalCents)}</div>
                     <button type="button" class="btn btn-ghost btn-small" data-delete-payment="${esc(p.id)}" aria-label="Delete payment" title="Delete payment">×</button>
@@ -605,6 +632,7 @@ export function loanPaymentView({ el, params }) {
             <ul class="errorlist nonfield" data-error-for="__all__" hidden></ul>
             <div class="field"><label for="p-date">Payment date</label><input type="date" id="p-date" name="date" value="${day}"></div>
             <div class="field"><label for="p-total">Installment amount (USD)</label><input id="p-total" name="total" inputmode="decimal" value="${centsToInput(loan.monthlyCents)}"></div>
+            ${fieldHtml(paidWithField("loanPayments"))}
             ${last ? `<p class="muted">Interest starts from the last recorded payment: ${esc(fmtDay(last.date))}.</p>` : `
             <div class="field">
                 <label for="p-from">Interest starts from</label>
@@ -674,6 +702,7 @@ export function loanPaymentView({ el, params }) {
         await store.save("loanPayments", {
             id: newId(), loanId: loan.id, date: v.date,
             totalCents: parse.money(v.total).value, interestCents: result.interest, feesCents: result.fees, principalCents: result.principal,
+            ...(v.account ? { accountId: v.account } : {}),
             createdAt: new Date().toISOString(),
         });
         toast(`Payment recorded with ${result.estimated ? "an estimated allocation." : "your statement allocation."}`);

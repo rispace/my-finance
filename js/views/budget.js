@@ -7,7 +7,7 @@
 
 import * as store from "../store.js";
 import { previousBudgetMonth } from "../calc.js";
-import { esc, today, monthOf, isMonth, shiftMonth, fmtMonthLong, fmtMonthName, fmtMonthYear, toCents, centsToInput, squash, fold, byName, currencyCode } from "../util.js";
+import { esc, today, monthOf, isMonth, shiftMonth, fmtMonthLong, fmtMonthName, fmtMonthYear, toCents, centsToInput, squash, fold, byName, currencyCode, plural } from "../util.js";
 import { toast, confirmAction } from "../ui.js";
 import { navigate } from "../app.js";
 import { budgetId } from "../importer.js";
@@ -84,8 +84,8 @@ export function budgetView({ el, query }) {
             <div class="form-actions">
                 <button type="submit" class="btn">Save budget</button>
                 <a class="btn btn-ghost" href="#/?m=${month}">Cancel</a>
-                ${existing.length ? `<button type="button" class="btn-ghost" style="margin-left:auto;color:var(--danger)" data-clear>Remove this month’s budget</button>` : ""}
             </div>
+            ${existing.length ? `<div class="budget-remove"><button type="button" class="btn-ghost btn-small" style="color:var(--danger)" data-clear>Remove the ${esc(fmtMonthLong(month))} budget</button></div>` : ""}
         </form>
     </section>`;
 
@@ -129,8 +129,10 @@ export function budgetView({ el, query }) {
         await store.saveMany({ budgets: [...records, ...removed] });
     };
 
+    const removeOk = () => confirmAction(`Remove the whole ${fmtMonthLong(month)} budget (${plural(existing.length, "entry", "entries")})? This can’t be undone. Other months stay as they are.`);
+
     el.querySelector("[data-clear]")?.addEventListener("click", async () => {
-        if (!confirmAction("Remove the whole budget for this month?")) return;
+        if (!removeOk()) return;
         await saveLines(null, []);
         toast(`Budget for ${fmtMonthLong(month)} removed.`);
         navigate(`/?m=${month}`);
@@ -167,6 +169,8 @@ export function budgetView({ el, query }) {
         box.innerHTML = errors.map((e) => `<li>${esc(e)}</li>`).join("");
         box.hidden = !errors.length;
         if (errors.length) { box.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+        // Saving an emptied form deletes the month, so ask like the button does.
+        if (existing.length && overall === null && !wanted.length && !removeOk()) return;
         await saveLines(overall, wanted);
         toast(`Budget for ${fmtMonthLong(month)} ${overall === null && !wanted.length ? "removed." : "saved."}`);
         navigate(`/?m=${month}`);

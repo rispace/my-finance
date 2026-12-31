@@ -14,6 +14,7 @@ import * as quotes from "./quotes.js";
 import { overviewView } from "./views/overview.js";
 import { activityView, transactionFormView } from "./views/activity.js";
 import { budgetView } from "./views/budget.js";
+import { isWritingNote, refreshNote } from "./views/notebook.js";
 import { earningsView, earningFormView, earningsImportView } from "./views/earnings.js";
 import { cardsView, cardFormView, cardEditView, cardRecordView, cardActivityEditView, loansView, loanDetailView, loanFormView, loanPaymentView } from "./views/debt.js";
 import { assetsView, assetFormView, assetValueView, stockFormView, stockBuyView, cashFormView, cryptoFormView, recordPortfolioHistory, stockSellView } from "./views/assets.js";
@@ -90,8 +91,22 @@ function currentRoute() {
 let route = null;
 const $view = document.getElementById("view");
 
+let renderWaiting = false;
+
+/** Redraw after a background update, but never under someone typing a note. */
+function renderInBackground() {
+    if (!isWritingNote()) { render({ keepScroll: true }); return; }
+    refreshNote();
+    renderWaiting = true;
+}
+// The short wait lets a tap that ended the typing reach its button first.
+$view.addEventListener("focusout", () => setTimeout(() => {
+    if (renderWaiting && !route?.isForm && !isWritingNote()) render({ keepScroll: true });
+}, 400));
+
 /** Show the screen for the current address. keepScroll: re-render in place. */
 export function render({ keepScroll = false } = {}) {
+    renderWaiting = false;
     route = currentRoute();
     setCurrency(store.get("prefs", CURRENCY_PREF_ID)?.code);
     document.querySelectorAll("[data-nav]").forEach((el) => el.classList.toggle("active", el.dataset.nav === route.nav));
@@ -193,7 +208,7 @@ export async function runSync() {
         }
         if (pulled) {
             await store.load();
-            if (!route?.isForm) render({ keepScroll: true });
+            if (!route?.isForm) renderInBackground();
             toast(`${pulled} update${pulled === 1 ? "" : "s"} from your other devices`);
         } else if (route?.nav === "settings" && !route.isForm) {
             render({ keepScroll: true });
@@ -260,7 +275,7 @@ export async function refreshQuotesIfStale() {
         const result = await quotes.refreshAll();
         await recordPortfolioHistory();
         if (result.updated || result.failed) {
-            if (route && !route.isForm && (route.nav === "assets" || route.nav === "overview")) render({ keepScroll: true });
+            if (route && !route.isForm && (route.nav === "assets" || route.nav === "overview")) renderInBackground();
         }
     } finally {
         refreshing = false;
@@ -326,7 +341,7 @@ async function boot() {
         let reloading = false;
         navigator.serviceWorker.addEventListener("controllerchange", () => {
             if (!hadController || reloading) return;
-            if (route?.isForm) { toast("A new version is ready — it loads next time you open the app."); return; }
+            if (route?.isForm || isWritingNote()) { toast("A new version is ready — it loads next time you open the app."); return; }
             reloading = true;
             location.reload();
         });

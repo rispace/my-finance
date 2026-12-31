@@ -570,7 +570,8 @@ export const assetOrder = (a, b) => (assetKindOrder(a.kind) < assetKindOrder(b.k
 // A "Cash / savings" asset can be linked to bank accounts / debit cards from
 // the payment-method list. Its balance then starts from the value you last
 // entered and moves with what happens in those accounts afterwards:
-// spending paid from them takes money out, earnings deposited into them add it.
+// spending and card/loan payments paid from them take money out, earnings
+// deposited into them add it.
 
 /** Payment-method kinds that hold money (not credit cards). */
 export const BANK_ACCOUNT_KINDS = ["debit", "cash", "other"];
@@ -587,6 +588,30 @@ function afterAnchor(item, asset) {
     return item.date === asset.valueDate && !!asset.valueSetAt && (item.createdAt || "") > asset.valueSetAt;
 }
 
+/**
+ * Card and loan payments with a "Paid with" account, as money leaving that
+ * account. A payment that was also logged as a transaction from the same
+ * account (same amount, within 5 days) is left out: that transaction already
+ * took the money out.
+ */
+export function accountPayments(data) {
+    const cards = new Map((data.cards || []).map((c) => [c.id, c.name]));
+    const loans = new Map((data.loans || []).map((l) => [l.id, l.name]));
+    const payments = [
+        ...(data.cardActivity || []).filter((a) => a.accountId && isCardPayment(a))
+            .map((a) => ({ id: a.id, date: a.date, createdAt: a.createdAt, accountId: a.accountId, amountCents: -a.changeCents, label: `Payment to ${cards.get(a.cardId) || "card"}` })),
+        ...(data.loanPayments || []).filter((p) => p.accountId)
+            .map((p) => ({ id: p.id, date: p.date, createdAt: p.createdAt, accountId: p.accountId, amountCents: p.totalCents, label: `Payment to ${loans.get(p.loanId) || "loan"}` })),
+    ];
+    const used = new Set();
+    return payments.filter((p) => {
+        const match = data.transactions.find((t) => !used.has(t.id) && t.accountId === p.accountId
+            && t.amountCents === p.amountCents && Math.abs(daysBetween(t.date, p.date)) <= MATCH_DAYS);
+        if (match) used.add(match.id);
+        return !match;
+    });
+}
+
 /** Live balance of a linked cash asset, with what moved it. */
 export function linkedBalance(asset, data) {
     const linked = new Set(asset.kind === "cash" && Array.isArray(asset.accountIds) ? asset.accountIds : []);
@@ -594,6 +619,9 @@ export function linkedBalance(asset, data) {
     const items = [];
     for (const t of data.transactions) {
         if (linked.has(t.accountId) && afterAnchor(t, asset)) items.push({ kind: "spend", id: t.id, date: t.date, label: t.description, accountId: t.accountId, amountCents: -t.amountCents });
+    }
+    for (const p of accountPayments(data)) {
+        if (linked.has(p.accountId) && afterAnchor(p, asset)) items.push({ kind: "payment", id: p.id, date: p.date, label: p.label, accountId: p.accountId, amountCents: -p.amountCents });
     }
     for (const e of data.earnings) {
         if (!afterAnchor(e, asset)) continue;
@@ -604,7 +632,8 @@ export function linkedBalance(asset, data) {
     items.sort((a, b) => b.date.localeCompare(a.date));
     const spent = -sum(items.filter((i) => i.kind === "spend"), (i) => i.amountCents);
     const deposited = sum(items.filter((i) => i.kind === "deposit"), (i) => i.amountCents);
-    return { startCents: asset.valueCents, startDate: asset.valueDate, spent, deposited, valueCents: asset.valueCents - spent + deposited, items };
+    const paid = -sum(items.filter((i) => i.kind === "payment"), (i) => i.amountCents);
+    return { startCents: asset.valueCents, startDate: asset.valueDate, spent, paid, deposited, valueCents: asset.valueCents - spent - paid + deposited, items };
 }
 
 /** Assets with linked cash balances brought up to date (valueCents = live value). */

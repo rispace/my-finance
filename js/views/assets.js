@@ -60,7 +60,7 @@ export function assetsView({ el, rerender }) {
             </div>
             <div class="stat-value" style="margin-top:8px">${money(a.valueCents)}</div>
             ${a.flow ? `<div class="muted small">Updates from ${esc(a.accountIds.map((id) => store.get("accounts", id)?.name).filter(Boolean).join(", "))}</div>
-            <div class="small flow-line">${money(a.flow.startCents)} on ${esc(fmtDay(a.flow.startDate))}${a.flow.deposited ? ` · <span class="good">+${money(a.flow.deposited)} deposited</span>` : ""}${a.flow.spent ? ` · <span class="bad">−${money(a.flow.spent)} spent</span>` : ""}</div>
+            <div class="small flow-line">${money(a.flow.startCents)} on ${esc(fmtDay(a.flow.startDate))}${a.flow.deposited ? ` · <span class="good">+${money(a.flow.deposited)} deposited</span>` : ""}${a.flow.spent ? ` · <span class="bad">−${money(a.flow.spent)} spent</span>` : ""}${a.flow.paid ? ` · <span class="bad">−${money(a.flow.paid)} card and loan payments</span>` : ""}</div>
             ${a.flow.items.length ? `<details style="margin-top:8px"><summary class="small">${plural(a.flow.items.length, "change")} since ${esc(fmtDay(a.flow.startDate))}</summary>
                 <ul class="list">${a.flow.items.slice(0, 30).map((i) => `<li class="row" style="padding:6px 0"><div class="row-main small">${esc(fmtDayNoYear(i.date))} · ${esc(i.label)} <span class="faint">· ${esc(store.get("accounts", i.accountId)?.name || "")}</span></div><div class="row-end small num ${i.amountCents >= 0 ? "good" : ""}">${i.amountCents >= 0 ? "+" : "−"}${money(Math.abs(i.amountCents))}</div></li>`).join("")}</ul></details>` : ""}` : `
             <div class="muted small">${a.kind === "cash" ? "Balance" : "Estimated value"} as of ${esc(fmtDay(a.valueDate))}${row.change !== null

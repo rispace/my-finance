@@ -48,6 +48,7 @@ Your data stays on your device and, if you choose, in a private folder in **your
 |---|---|
 | 🧾 **Spending** | Categories and subcategories, a monthly donut chart (tap for subcategories and 12-month history), a 12-month trend, search, filters, four sort orders, CSV import/export |
 | 💵 **Earnings** | Paychecks, side income, interest and refunds; monthly totals, savings rate, year-to-date, a 12-month earned-vs-spent chart, filters, sorting and CSV |
+| 📝 **Notebook** | A free-text note for each month, next to the budget, for planning in your own words |
 | 🎯 **Budgets** | An overall monthly limit plus lines you name yourself ("Groceries", "Netflix, YouTube"), matched automatically to your spending; pace marker; copy last month |
 | 💳 **Credit cards** | Balances, limits, utilization, charges, payments and refunds, limit-change history, monthly summary, CSV |
 | 🚗 **Loans** | Car, mortgage, student and personal loans; each payment is split into interest (estimated from balance × APR × days) and principal |
@@ -148,7 +149,7 @@ Working with AI coding agents? Rules are in [AGENTS.md](AGENTS.md); local setup,
 | `js/store.js`, `js/db.js` | In-memory data and on-device storage (IndexedDB) |
 | `js/sync.js`, `js/merge.js`, `js/drive.js`, `js/auth.js` | Google Drive sync and sign-in |
 | `js/importer.js`, `js/csv.js`, `js/quotes.js` | Backup and CSV import/export, Finnhub prices |
-| `js/views/*.js` | Screens: overview, activity, earnings, budget, debt, assets, settings |
+| `js/views/*.js` | Screens: overview, notebook, activity, earnings, budget, debt, assets, settings |
 | `sw.js`, `manifest.webmanifest` | Offline support and installability |
 | `tests/` | Unit tests with a synthetic backup (no real data) |
 

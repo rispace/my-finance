@@ -270,3 +270,46 @@ console.log("calc/import/csv unit tests passed");
     assert.ok(csv.includes("Current value,3,28,84.00,,78.00,6.00,Unrealized"));
     console.log("selling + investment export ✓");
 }
+
+// ---- "Paid with" on card and loan payments
+{
+    const { linkedBalance, accountPayments, cardFlow, earningsSummary } = await import("../js/calc.js");
+    const asset = { id: "a1", kind: "cash", name: "Bank", valueCents: 100000, valueDate: "2026-10-10", accountIds: ["bank"] };
+    const base = {
+        assets: [asset], earnings: [], accounts: [{ id: "bank", kind: "debit" }],
+        cards: [{ id: "c1", name: "Amex" }], loans: [{ id: "l1", name: "Car" }],
+        transactions: [
+            { id: "t1", date: "2026-10-14", accountId: "bank", amountCents: 7000, description: "card bill, also logged as spending" },
+            { id: "t2", date: "2026-10-20", accountId: "other", amountCents: 5000, description: "same amount, other account" },
+        ],
+        cardActivity: [
+            { id: "p1", cardId: "c1", date: "2026-10-15", description: "Payment", changeCents: -7000, accountId: "bank" },     // matches t1
+            { id: "p2", cardId: "c1", date: "2026-10-16", description: "Payment", changeCents: -7000, accountId: "bank" },     // t1 is used up
+            { id: "p3", cardId: "c1", date: "2026-10-20", description: "Payment", changeCents: -5000, accountId: "bank" },
+            { id: "p4", cardId: "c1", date: "2026-10-05", description: "Payment", changeCents: -900, accountId: "bank" },      // before the balance was set
+            { id: "p5", cardId: "c1", date: "2026-10-21", description: "Payment", changeCents: -1100 },                        // no account
+            { id: "p6", cardId: "c1", date: "2026-10-21", description: "Refund", changeCents: -1300, accountId: "bank" },      // not a payment
+        ],
+        loanPayments: [{ id: "lp1", loanId: "l1", date: "2026-10-22", totalCents: 20000, accountId: "bank" }],
+    };
+    assert.deepEqual(accountPayments(base).map((p) => p.id), ["p2", "p3", "p4", "lp1"]);
+    const f = linkedBalance(asset, base);
+    assert.equal(f.spent, 7000);
+    assert.equal(f.paid, 7000 + 5000 + 20000);
+    assert.equal(f.valueCents, 100000 - 7000 - 32000);
+    assert.ok(f.items.some((i) => i.label === "Payment to Car" && i.amountCents === -20000));
+    // The account a payment came from never changes what counts as spending.
+    const without = { ...base, cardActivity: base.cardActivity.map(({ accountId, ...a }) => a), loanPayments: base.loanPayments.map(({ accountId, ...p }) => p) };
+    assert.deepEqual(cardFlow(base, "2026-10"), cardFlow(without, "2026-10"));
+    assert.equal(earningsSummary(base, "2026-10", "2026-10-31").spent, earningsSummary(without, "2026-10", "2026-10-31").spent);
+    console.log("paid with ✓");
+}
+
+// ---- notebook: restored from a backup, absent from older ones
+{
+    const note = { id: "note-2026-12", updatedAt: 5, month: "2026-12", text: "500 car\n500 groceries" };
+    const restore = (data) => buildImport({ format: "finance-drive-export", version: 2, data }, empty).changes.notebook;
+    assert.deepEqual(restore({ notebook: [note] }), [note]);
+    assert.deepEqual(restore({ budgets: [] }), []);
+    console.log("notebook backup ✓");
+}
