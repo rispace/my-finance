@@ -588,28 +588,48 @@ function afterAnchor(item, asset) {
     return item.date === asset.valueDate && !!asset.valueSetAt && (item.createdAt || "") > asset.valueSetAt;
 }
 
+const wordsOf = (text) => ` ${fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
+
+/** Does a transaction read like this card or loan payment, not just cost the same? */
+function describesPayment(t, payment, data) {
+    const nameIn = (list, id) => (list || []).find((x) => x.id === id)?.name || "";
+    const text = wordsOf([t.description, t.notes, nameIn(data.categories, t.categoryId), nameIn(data.subcategories, t.subcategoryId)].join(" "));
+    if (payment.loanId) {
+        const loanWords = wordsOf(nameIn(data.loans, payment.loanId)).split(" ").filter((w) => w.length >= 3);
+        return ["loan", "installment", "mortgage", ...loanWords].some((w) => text.includes(` ${w} `));
+    }
+    const named = (data.cards || []).filter((c) => text.includes(wordsOf(c.name))
+        || (initialsOf(c.name).length > 1 && text.includes(` ${initialsOf(c.name)} `)));
+    if (named.length) return named.some((c) => c.id === payment.cardId);
+    return / credit card | card payment /.test(text);
+}
+
 /**
  * Card and loan payments with a "Paid with" account, as money leaving that
- * account. A payment that was also logged as a transaction from the same
- * account (same amount, within 5 days) is left out: that transaction already
- * took the money out.
+ * account: { payments, logged }. A payment also logged as a transaction (same
+ * account and amount, within 5 days, and about that card or loan) is left out
+ * of payments, because the transaction already took the money out; logged
+ * holds those transactions' ids. The same amount alone is not enough: a $100
+ * gift the day after a $100 card payment is two payments.
  */
 export function accountPayments(data) {
     const cards = new Map((data.cards || []).map((c) => [c.id, c.name]));
     const loans = new Map((data.loans || []).map((l) => [l.id, l.name]));
-    const payments = [
+    const all = [
         ...(data.cardActivity || []).filter((a) => a.accountId && isCardPayment(a))
-            .map((a) => ({ id: a.id, date: a.date, createdAt: a.createdAt, accountId: a.accountId, amountCents: -a.changeCents, label: `Payment to ${cards.get(a.cardId) || "card"}` })),
+            .map((a) => ({ id: a.id, cardId: a.cardId, date: a.date, createdAt: a.createdAt, accountId: a.accountId, amountCents: -a.changeCents, label: `Payment to ${cards.get(a.cardId) || "card"}` })),
         ...(data.loanPayments || []).filter((p) => p.accountId)
-            .map((p) => ({ id: p.id, date: p.date, createdAt: p.createdAt, accountId: p.accountId, amountCents: p.totalCents, label: `Payment to ${loans.get(p.loanId) || "loan"}` })),
+            .map((p) => ({ id: p.id, loanId: p.loanId, date: p.date, createdAt: p.createdAt, accountId: p.accountId, amountCents: p.totalCents, label: `Payment to ${loans.get(p.loanId) || "loan"}` })),
     ];
-    const used = new Set();
-    return payments.filter((p) => {
-        const match = data.transactions.find((t) => !used.has(t.id) && t.accountId === p.accountId
-            && t.amountCents === p.amountCents && Math.abs(daysBetween(t.date, p.date)) <= MATCH_DAYS);
-        if (match) used.add(match.id);
+    const logged = new Set();
+    const payments = all.filter((p) => {
+        const match = data.transactions.find((t) => !logged.has(t.id) && t.accountId === p.accountId
+            && t.amountCents === p.amountCents && Math.abs(daysBetween(t.date, p.date)) <= MATCH_DAYS
+            && describesPayment(t, p, data));
+        if (match) logged.add(match.id);
         return !match;
     });
+    return { payments, logged };
 }
 
 /** Live balance of a linked cash asset, with what moved it. */
@@ -617,10 +637,11 @@ export function linkedBalance(asset, data) {
     const linked = new Set(asset.kind === "cash" && Array.isArray(asset.accountIds) ? asset.accountIds : []);
     if (!linked.size) return null;
     const items = [];
+    const { payments, logged } = accountPayments(data);
     for (const t of data.transactions) {
-        if (linked.has(t.accountId) && afterAnchor(t, asset)) items.push({ kind: "spend", id: t.id, date: t.date, label: t.description, accountId: t.accountId, amountCents: -t.amountCents });
+        if (linked.has(t.accountId) && afterAnchor(t, asset)) items.push({ kind: "spend", id: t.id, date: t.date, label: t.description, accountId: t.accountId, amountCents: -t.amountCents, ...(logged.has(t.id) ? { alsoPayment: true } : {}) });
     }
-    for (const p of accountPayments(data)) {
+    for (const p of payments) {
         if (linked.has(p.accountId) && afterAnchor(p, asset)) items.push({ kind: "payment", id: p.id, date: p.date, label: p.label, accountId: p.accountId, amountCents: -p.amountCents });
     }
     for (const e of data.earnings) {

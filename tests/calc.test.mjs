@@ -279,7 +279,7 @@ console.log("calc/import/csv unit tests passed");
         assets: [asset], earnings: [], accounts: [{ id: "bank", kind: "debit" }],
         cards: [{ id: "c1", name: "Amex" }], loans: [{ id: "l1", name: "Car" }],
         transactions: [
-            { id: "t1", date: "2026-10-14", accountId: "bank", amountCents: 7000, description: "card bill, also logged as spending" },
+            { id: "t1", date: "2026-10-14", accountId: "bank", amountCents: 7000, description: "Amex bill, also logged as spending" },
             { id: "t2", date: "2026-10-20", accountId: "other", amountCents: 5000, description: "same amount, other account" },
         ],
         cardActivity: [
@@ -292,7 +292,7 @@ console.log("calc/import/csv unit tests passed");
         ],
         loanPayments: [{ id: "lp1", loanId: "l1", date: "2026-10-22", totalCents: 20000, accountId: "bank" }],
     };
-    assert.deepEqual(accountPayments(base).map((p) => p.id), ["p2", "p3", "p4", "lp1"]);
+    assert.deepEqual(accountPayments(base).payments.map((p) => p.id), ["p2", "p3", "p4", "lp1"]);
     const f = linkedBalance(asset, base);
     assert.equal(f.spent, 7000);
     assert.equal(f.paid, 7000 + 5000 + 20000);
@@ -302,6 +302,20 @@ console.log("calc/import/csv unit tests passed");
     const without = { ...base, cardActivity: base.cardActivity.map(({ accountId, ...a }) => a), loanPayments: base.loanPayments.map(({ accountId, ...p }) => p) };
     assert.deepEqual(cardFlow(base, "2026-10"), cardFlow(without, "2026-10"));
     assert.equal(earningsSummary(base, "2026-10", "2026-10-31").spent, earningsSummary(without, "2026-10", "2026-10-31").spent);
+    // Same account, amount and week, but about something else: both count.
+    const pair = (t, extra = {}) => accountPayments({
+        ...base, loanPayments: [], cards: [...base.cards, { id: "c2", name: "Bank of America" }], categories: [{ id: "g", name: "Gifts" }],
+        cardActivity: [{ id: "p", cardId: "c2", date: "2026-10-31", description: "Payment", changeCents: -10000, accountId: "bank" }],
+        transactions: [{ id: "t", date: "2026-11-01", accountId: "bank", amountCents: 10000, categoryId: "g", ...t }], ...extra,
+    });
+    assert.equal(pair({ description: "Birthday present" }).payments.length, 1);
+    assert.equal(pair({ description: "Amex bill" }).payments.length, 1);          // another card
+    assert.equal(pair({ description: "BoA bill" }).payments.length, 0);
+    assert.equal(pair({ description: "Bank of America" }).payments.length, 0);
+    assert.equal(pair({ description: "Credit card payment" }).payments.length, 0);
+    const loanPair = { cardActivity: [], loanPayments: [{ id: "p", loanId: "l1", date: "2026-10-31", totalCents: 10000, accountId: "bank" }] };
+    assert.equal(pair({ description: "Birthday present" }, loanPair).payments.length, 1);
+    assert.deepEqual([...pair({ description: "Car payment" }, loanPair).logged], ["t"]);
     console.log("paid with ✓");
 }
 
