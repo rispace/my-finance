@@ -2,8 +2,7 @@
 Last updated: 2026-12-31
 
 ## Next actions
-1. Test branch `claude/project-thread-gzhh1x` locally (Notebook, budget months, "Paid with"), then merge to `main` (releases it).
-2. Consider counting only the interest part of loan payments as spending (the principal is debt paydown), like card payments.
+1. Consider counting only the interest part of loan payments as spending (the principal is debt paydown), like card payments.
 
 ## Decisions
 - 2026-12-31: Notebook = one free-text note per month in the new `notebook` collection (`note-YYYY-MM`, IndexedDB v5); older backups import unchanged. "Paid with" stores `accountId` on card and loan payments: it lowers the linked cash asset, never counts as spending, and is skipped when the same payment was also logged as a transaction from that account (same amount, within 5 days).
