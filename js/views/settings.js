@@ -98,7 +98,7 @@ export function settingsView({ el, rerender }) {
                 <ul class="list">
                     <li class="row"><div class="row-main"><div class="row-title">Import backup (JSON)</div><div class="row-sub">From the old web app (Settings → Full backup) or from this app. Safe to repeat.</div></div>
                         <label class="btn btn-secondary btn-small file-button">Choose file<input type="file" accept="application/json,.json" data-import></label></li>
-                    <li class="row"><div class="row-main"><div class="row-title">Full backup (JSON)</div><div class="row-sub">Everything: transactions, earnings, budgets, cards, loans, assets, holdings</div></div>
+                    <li class="row"><div class="row-main"><div class="row-title">Full backup (JSON)</div><div class="row-sub">Everything: transactions, earnings, budgets, notebook, cards, loans, assets, holdings</div></div>
                         <button type="button" class="btn btn-secondary btn-small" data-backup>Download</button></li>
                     <li class="row"><div class="row-main"><div class="row-title">Transactions (CSV)</div><div class="row-sub">Opens in Excel / Numbers</div></div>
                         <button type="button" class="btn btn-secondary btn-small" data-csv>Download</button></li>

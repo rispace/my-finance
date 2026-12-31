@@ -2,7 +2,7 @@
 // it opens instantly, even with no signal) and refreshed in the background.
 // Google requests always go to the network.
 
-const CACHE = "finance-drive-v16"; // bump on every release
+const CACHE = "finance-drive-v17"; // bump on every release
 const SHELL = [
     "./",
     "index.html",
@@ -27,6 +27,7 @@ const SHELL = [
     "js/views/budget.js",
     "js/views/debt.js",
     "js/views/earnings.js",
+    "js/views/notebook.js",
     "js/views/overview.js",
     "js/views/settings.js",
     "icons/favicon.svg",
@@ -40,8 +41,10 @@ const SHELL = [
     "terms.html",
 ];
 
+// "reload" skips the browser's own cache, which can still hold the previous
+// release and would put old files into the new cache.
 self.addEventListener("install", (event) => {
-    event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+    event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
